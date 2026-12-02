@@ -144,12 +144,16 @@ export {
   type EmailDomainDetail,
   type EmailDomainVerification,
   type EmailLimits,
+  type EmailTemplateRef,
   type GetEmailDomainResponse,
   type GetEmailLimitsResponse,
   type ListEmailDomainsResponse,
   type NewSmtpCredential,
   type SendEmailParams,
   type SendEmailResponse,
+  type SendRawEmailParams,
+  type SendTemplateEmailParams,
+  type SentEmailTemplate,
   type VerifyEmailDomainResponse,
 } from "./services/email";
 export {
@@ -157,12 +161,20 @@ export {
   type CreateHostingSiteParams,
   type CreateHostingSiteResponse,
   type DeleteHostingSiteResponse,
+  type AttachHostingDomainParams,
+  type AttachHostingDomainResponse,
+  type DetachHostingDomainResponse,
   type EnableHostingMailParams,
   type GetHostingAccessResponse,
   type GetHostingSiteParams,
   type GetHostingSiteResponse,
   type GetHostingSiteWithCredentialsResponse,
   type HostingAccess,
+  type HostingDomain,
+  type HostingDomainAttached,
+  type HostingDomainBehaviour,
+  type HostingDomainDnsInstructions,
+  type HostingDomainKind,
   type HostingImageBuild,
   type HostingImageStatus,
   type HostingImageStatusResponse,
@@ -174,11 +186,14 @@ export {
   type HostingSiteStatus,
   type HostingSiteWithCredentials,
   type HostingTier,
+  type ListHostingDomainsResponse,
   type ListHostingPricesResponse,
   type ListHostingSitesResponse,
   type PreviewHostingSiteParams,
   type PreviewHostingSiteResponse,
   type SetHostingPhpVersionParams,
+  type UpdateHostingDomainParams,
+  type UpdateHostingDomainResponse,
 } from "./services/hosting";
 export {
   IamService,
@@ -192,6 +207,17 @@ export {
   type ListIamCredentialsResponse,
   type NewIamCredential,
 } from "./services/iam";
+export {
+  InvoicesService,
+  type ExportInvoicesResponse,
+  type GetInvoiceResponse,
+  type Invoice,
+  type InvoiceFilterParams,
+  type InvoicePage,
+  type InvoiceStatus,
+  type ListInvoicesParams,
+  type ListInvoicesResponse,
+} from "./services/invoices";
 export { MembersService, type ListMembersResponse, type ProjectMember, type ProjectMembers } from "./services/members";
 export type { CheckoutPreview, PlanChangePreview } from "./services/preview";
 export {

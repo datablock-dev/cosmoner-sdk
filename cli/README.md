@@ -314,6 +314,10 @@ no resources, and only by its owner. The other write commands are:
 | `cosmoner hosting update <site>` / `rollback <site>` | Moves the site to the newest patched build of its PHP version, or back to the build it ran before its last change, within 7 days. Both restart the site and ask first. |
 | `cosmoner hosting php <site> <version>` | Moves the site to another offered PHP version. Restarts the site; asks first. |
 | `cosmoner hosting mail <site> [on --from <address> \| off]` | Shows whether the site's PHP `mail()` sends; `on` lets it send as `<address>` on a verified email domain, billing every email, and `off` stops it and deletes its SMTP credential. Both ask first. |
+| `cosmoner hosting domains <site>` | Lists the domains a site answers on, what each does and whether it is live. |
+| `cosmoner hosting domains <site> attach <hostname> [--path <folder> \| --redirect <url> [--temporary] \| --parked]` | Points one of the project's verified domains, or a subdomain of one, at the site, by default as a website in its own folder. Prints the DNS records, saying whether they were added for you. |
+| `cosmoner hosting domains <site> change <hostname> --website \| --path <folder> \| --redirect <url> [--temporary] \| --parked` | Changes what an attached domain does. |
+| `cosmoner hosting domains <site> detach <hostname>` | Stops the site answering on it, after asking; its folder stays. |
 
 ### Credentials
 
@@ -495,6 +499,34 @@ $ cosmoner variables set LOG_LEVEL --value debug --environment development
 ```
 
 Anything worth hiding belongs in `cosmoner secrets` instead.
+
+### `cosmoner invoices <get|export|download>`
+
+Reads the invoices issued to a project, newest first, at every stage. Needs
+`billing:read`.
+
+```
+$ cosmoner invoices get
+NUMBER   DATE        STATUS  AMOUNT     ID
+DB-0002  2026-10-25  open    49.00 USD  in_1Q…
+DB-0001  2026-09-25  paid    49.00 USD  in_1P…
+
+$ cosmoner invoices export --from 2026-01-01 --to 2026-03-31 > q1.csv
+$ cosmoner invoices download DB-0001
+✓ Saved DB-0001 to /home/ada/DB-0001.pdf
+```
+
+`get` with no invoice lists the latest 25 (`--limit` up to 100, and `--status`,
+`--from` and `--to` to narrow them); with one, by id or number, it shows that
+invoice with its links. `export` writes every invoice matching the filters, up
+to 1,000, as CSV — the control panel's columns plus a PDF link, with cells a
+spreadsheet would read as a formula quoted — or the API's array with
+`--format json`. It is rate-limited, so use `get` for a quick look.
+`download` saves an issued invoice's PDF as `<number>.pdf`, or to `--out`, and
+never overwrites a file.
+
+Exit codes: `0` success, `1` the API refused or the invoice was not found, `2`
+the command itself was wrong.
 
 ## Update notices
 

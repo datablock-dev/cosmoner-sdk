@@ -94,17 +94,43 @@ Set `max_retries=0` to disable retries entirely.
 
 ### `client.email.send(...)`
 
-| Parameter       | Type                     | Required | Description                          |
-| --------------- | ------------------------ | -------- | ------------------------------------ |
-| `credential_id` | `str`                    | Yes      | SMTP credential ID                   |
-| `to`            | `str \| list[str]`       | Yes      | Recipient(s), max 50                 |
-| `subject`       | `str`                    | Yes      | Email subject line                   |
-| `html`          | `str`                    | No*      | HTML body                            |
-| `text`          | `str`                    | No*      | Plain text body                      |
-| `reply_to`      | `str \| list[str]`       | No       | Reply-to address(es), max 5          |
-| `project_id`    | `str`                    | No       | Overrides the client-level project   |
+Takes either raw content — a `subject` with `html`, `text` or both — or a
+stored template named by `template_id`, which supplies all three. Mixing the
+two raises `ValueError` before anything is sent.
 
-\* At least one of `html` or `text` must be provided.
+| Parameter            | Type                     | Required | Description                          |
+| -------------------- | ------------------------ | -------- | ------------------------------------ |
+| `credential_id`      | `str`                    | Yes      | SMTP credential ID                   |
+| `to`                 | `str \| list[str]`       | Yes      | Recipient(s), max 50                 |
+| `subject`            | `str`                    | Yes*     | Email subject line                   |
+| `html`               | `str`                    | No*      | HTML body                            |
+| `text`               | `str`                    | No*      | Plain text body                      |
+| `template_id`        | `str`                    | No*      | A stored template's id or alias      |
+| `template_version`   | `int`                    | No       | Positive integer; defaults to the published version |
+| `template_variables` | `Mapping[str, Any]`      | No       | Values for the variables the template declares |
+| `reply_to`           | `str \| list[str]`       | No       | Reply-to address(es), max 5          |
+| `project_id`         | `str`                    | No       | Overrides the client-level project   |
+
+\* Pass `subject` with at least one of `html` or `text`, or pass `template_id`
+and none of the three. `credential_id`, `to` and `subject` may be passed
+positionally; everything else is keyword-only.
+
+```python
+result = client.email.send(
+    credential_id="your-credential-id",
+    to="recipient@example.com",
+    template_id="welcome",
+    template_variables={"name": "Ada"},
+)
+print(result["data"]["messageId"], result["data"]["template"]["version"])
+```
+
+A template send's response names what was rendered under `data["template"]`
+(`id`, `alias`, `version`). It needs an API key with `email-templates:read` as
+well as `email:write`. The API answers 404 for an unknown template or version,
+409 (`EMAIL_TEMPLATE_NOT_PUBLISHED`) when no version has been published, 422
+when the variables do not match what the template declares or rendering hits a
+limit, and 503 when the template is briefly unavailable.
 
 ### Sending domains
 
@@ -210,6 +236,10 @@ API key with `hosting:read`.
 | `mail(site_id, *, project_id=None)` | Whether the site's PHP `mail()` sends, as whom, and the verified `domains` it could send from |
 | `enable_mail(site_id, *, email_domain_id, local_part, project_id=None)` | Lets the site send as `<local_part>@<domain>`; every email is billed |
 | `disable_mail(site_id, *, project_id=None)` | Stops the site sending and deletes its SMTP credential |
+| `domains(site_id, *, project_id=None)` | The hostnames attached to the site and what each does |
+| `attach_domain(site_id, *, hostname, kind=None, path=None, redirect_target=None, redirect_status=None, project_id=None)` | Attaches one of the project's verified domains, or a subdomain of one; `data.dnsRecordsCreated` says whether the DNS records were added for you |
+| `update_domain(site_id, domain_id, *, kind=None, path=None, redirect_target=None, redirect_status=None, project_id=None)` | Replaces what an attached hostname does; with no `kind` it serves its default folder |
+| `detach_domain(site_id, domain_id, *, project_id=None)` | Detaches a hostname; a folder it served stays |
 
 The password needs no scope beyond `hosting:read`, so guard the key accordingly.
 
@@ -219,7 +249,8 @@ they return, and each returns the image status afterwards. Only the versions in
 it. A site never changes build on its own, except for a fix to a critical or
 known-exploited vulnerability, applied during the night after
 `forcedUpdate.deadline`. These need `hosting:write`; `enable_mail` and
-`disable_mail` need `email:write` as well.
+`disable_mail` need `email:write` as well. The domain methods need
+`hosting:write`, apart from `domains`, which needs `hosting:read`.
 
 ## Other namespaces
 
@@ -242,6 +273,7 @@ one before sending anything. Every `delete` is permanent.
 | `registries` | `list()`, `get(registry_id)`, `preview()`, `providers()`, `create(*, name, region, provider=None)`, `delete(registry_id)` — also deletes every repository and image in it |
 | `iam` | `list()`, `get(iam_user_name)` — the list holds `credentials` plus partial-failure `errors`; `create(*, label, storage_access=None, bucket_ids=None, registry_access=None, repository_ids=None)` — returns `secretAccessKey` once; `delete(iam_user_name)` returns `None` |
 | `members` | `list()` — members and pending invitations |
+| `invoices` | `list(*, status=None, created_gte=None, created_lte=None, limit=None, starting_after=None)` — one page, newest first; `export(*, status=None, created_gte=None, created_lte=None)` — every match, up to 1,000; `get(invoice_id)` — each with `invoicePdfUrl`. Needs `billing:read` |
 
 Two of these return a credential, and each needs only the namespace's read
 scope, so guard keys that carry it: `databases.get_dedicated` always includes

@@ -104,17 +104,45 @@ $client = new Cosmoner(apiKey: 'your-api-key', httpClient: new MyHttpClient());
 
 ### `$client->email->send(...)`
 
+Takes either raw content — a `subject` with `html`, `text` or both — or a
+stored `template`, which supplies all three. Mixing the two throws
+`InvalidArgumentException` before anything is sent.
+
 | Parameter      | Type                     | Required | Description                          |
 | -------------- | ------------------------ | -------- | ------------------------------------ |
 | `credentialId` | `string`                 | Yes      | SMTP credential ID                   |
 | `to`           | `string \| string[]`     | Yes      | Recipient(s), max 50                 |
-| `subject`      | `string`                 | Yes      | Email subject line                   |
+| `subject`      | `string \| null`         | Yes*     | Email subject line                   |
 | `html`         | `string \| null`         | No*      | HTML body                            |
 | `text`         | `string \| null`         | No*      | Plain text body                      |
 | `replyTo`      | `string \| string[]`     | No       | Reply-to address(es), max 5          |
 | `projectId`    | `string \| null`         | No       | Overrides the client-level project   |
+| `template`     | `array \| null`          | No*      | A stored template to send instead    |
 
-\* At least one of `html` or `text` must be provided.
+\* Pass `subject` with at least one of `html` or `text`, or pass `template`
+and none of the three.
+
+`template` is `['id' => …, 'version' => …, 'variables' => […]]`: `id` is the
+template's id or its alias, `version` a positive integer (the published version
+when left out), and `variables` the values for the variables the template
+declares. Pass it by name:
+
+```php
+$result = $client->email->send(
+    credentialId: 'your-credential-id',
+    to: 'recipient@example.com',
+    template: ['id' => 'welcome', 'variables' => ['name' => 'Ada']],
+);
+
+echo $result['data']['messageId'], ' ', $result['data']['template']['version'];
+```
+
+A template send's response names what was rendered under `data.template`
+(`id`, `alias`, `version`). It needs an API key with `email-templates:read` as
+well as `email:write`. The API answers 404 for an unknown template or version,
+409 (`EMAIL_TEMPLATE_NOT_PUBLISHED`) when no version has been published, 422
+when the variables do not match what the template declares or rendering hits a
+limit, and 503 when the template is briefly unavailable.
 
 ## Apps
 
@@ -218,6 +246,12 @@ $client->hosting->setPhpVersion($siteId, '8.4');
 $mail = $client->hosting->mail($siteId)['data'];
 $client->hosting->enableMail($siteId, ['emailDomainId' => $mail['domains'][0]['id'], 'localPart' => 'wordpress']);
 $client->hosting->disableMail($siteId);
+
+$domains = $client->hosting->domains($siteId)['data'];
+$attached = $client->hosting->attachDomain($siteId, ['hostname' => 'shop.example.com'])['data'];
+// $attached['dnsRecordsCreated'] — true when Cosmoner runs the domain's DNS and added $attached['instructions']
+$client->hosting->updateDomain($siteId, $attached['domainId'], ['kind' => 'PARKED']);
+$client->hosting->detachDomain($siteId, $attached['domainId']);
 ```
 
 `updateImage()`, `rollbackImage()` and `setPhpVersion()` restart the site
@@ -231,6 +265,12 @@ critical or known-exploited vulnerability, applied during the night after
 through a new SMTP credential, and every email it sends is billed on the
 project's email plan. `enableMail()` and `disableMail()` need `email:write` as
 well as `hosting:write`.
+
+`attachDomain()` takes one of the project's verified domains, or a subdomain of
+one; anything else is refused with a 422. A website is served from
+`<hostname>/public_html` unless `path` names another folder. `updateDomain()`
+replaces the whole behaviour, so `['kind' => 'SITE']` alone moves it back to
+its default folder. These need `hosting:write`.
 
 ## Reading resources
 
@@ -254,6 +294,7 @@ one before sending anything.
 | `registries` | `list()`, `get($registryId)` |
 | `iam` | `list()`, `get($iamUserName)` — the list holds `credentials` plus partial-failure `errors` |
 | `members` | `list()` — members and pending invitations |
+| `invoices` | `list(status:, createdGte:, createdLte:, limit:, startingAfter:)` — one page, newest first, every argument optional; `export(status:, createdGte:, createdLte:)` — every match, up to 1,000; `get($invoiceId)` — each with `invoicePdfUrl`. Needs `billing:read` |
 | `email` | `listDomains()`, `getDomain($emailDomainId)`, `limits()` — plan, sending limits and usage, alongside `send()` |
 
 Two of these return a credential, and each needs only the namespace's read
@@ -278,7 +319,7 @@ Every delete is permanent.
 | `servers` | `update($serverId, ['name' => …])`, `powerOn($serverId)`, `powerOff($serverId)`, `reboot($serverId)`, `delete($serverId)` |
 | `buckets` | `delete($bucketId)` — with every object in it and its access credentials |
 | `registries` | `delete($registryId)` — with every repository and image in it |
-| `hosting` | `updateImage($siteId)`, `rollbackImage($siteId)`, `setPhpVersion($siteId, $phpVersion)`, `enableMail($siteId, ['emailDomainId' => …, 'localPart' => …])`, `disableMail($siteId)`, `delete($siteId)` |
+| `hosting` | `updateImage($siteId)`, `rollbackImage($siteId)`, `setPhpVersion($siteId, $phpVersion)`, `enableMail($siteId, ['emailDomainId' => …, 'localPart' => …])`, `disableMail($siteId)`, `attachDomain($siteId, ['hostname' => …])`, `updateDomain($siteId, $domainId, [...])`, `detachDomain($siteId, $domainId)`, `delete($siteId)` |
 | `email` | `createDomain($domainId)`, `createExternalDomain($domainName)`, `verifyDomain($emailDomainId)`, `createCredential($emailDomainId, ['label' => …, 'fromAddress' => …])`, `deleteCredential($emailDomainId, $credentialId)` — returns nothing, `deleteDomain($emailDomainId)` — returns nothing |
 | `iam` | `create(['label' => …, 'storage' => […], 'registry' => […]])`, `delete($iamUserName)` — returns nothing |
 
