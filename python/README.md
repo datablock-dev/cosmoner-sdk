@@ -86,7 +86,8 @@ jitter, honouring `Retry-After` when the API sends it.
   so replaying it cannot duplicate a side effect.
 - **Timeouts and 5xx** are retried only for idempotent methods. A write such as
   `email.send` is *not* replayed, because the API may have completed the send
-  before failing to answer.
+  before failing to answer. `sms.send` is the exception: the API collapses a
+  repeated idempotency key, so it is retried (see [SMS](#sms)).
 
 Set `max_retries=0` to disable retries entirely.
 
@@ -151,6 +152,57 @@ limit, and 503 when the template is briefly unavailable.
 `create_domain` for it. The first `verify_domain` that activates a domain puts
 the project's email plan on its subscription, so a project that cannot be billed
 is refused with 402.
+
+## SMS
+
+Text messages sent from a project's prepaid balance, under a sender name the
+project has had approved. `from` is a Python keyword, so the sender is `from_`.
+
+```python
+sent = client.sms.send(
+    from_="Acme",
+    to="+46701234567",
+    message="Your order has shipped.",
+    idempotency_key=f"order-{order_id}-shipped",
+)
+print(sent["data"]["message"]["status"], sent["data"]["balance"])
+```
+
+| Method | Description |
+| --- | --- |
+| `account()` | Balance, auto top-up, daily part limit and usage, and the price of a part per destination |
+| `send(*, from_, to, message, idempotency_key=None)` | Sends one SMS; `to` is E.164. Longer texts go as up to six parts, each charged |
+| `list_messages(*, limit=None, cursor=None)`, `get_message(message_id)` | The message log, newest first, with each message's delivery `status` |
+| `list_senders()` | The project's sender names, at every stage of review |
+| `create_sender(*, name, purpose)` | Asks for a sender name; only an `APPROVED` one can send |
+| `request_sender_review(sender_id, *, message)` | Asks a person to review a name that was rejected automatically |
+| `delete_sender(sender_id)` | Removes a pending or approved name and returns `None`; a rejected one stays (409) |
+| `list_top_ups(*, limit=None, cursor=None)` | Top-ups, newest first |
+| `preview_top_up(*, amount)` | What buying `amount` would charge: tax, account credit, and the card charge |
+| `create_top_up(*, amount)` | Buys credit now; `PAID`, or `PENDING` with a `paymentUrl` when the card asks for confirmation |
+| `set_auto_top_up(*, enabled, threshold=None, amount=None)` | Buys `amount` whenever a send leaves the balance below `threshold` |
+
+Every method also takes `project_id=`. The lists page with the previous page's
+`nextCursor` as `cursor`.
+
+Reads need `sms:read`, and sending and managing senders `sms:write`. Buying
+credit charges the project's card, so `create_top_up` and `set_auto_top_up` need
+`billing:write` and `preview_top_up` needs `billing:read`. Amounts are whole minor units
+(öre or cents) of the project's billing currency, before VAT. Every SMS route
+answers 404 while SMS is not enabled for the project.
+
+Sending is paid for from the prepaid balance before the message goes out: 402
+when the balance cannot cover it, 403 when the sender is not approved or SMS is
+suspended, 422 when the number is not a mobile number in a country on sale, and
+429 once the project's daily part limit is reached.
+
+`send` is the one write the client retries after a timeout or 5xx. Each send
+carries an `Idempotency-Key`, reused across retries, and the API answers a
+repeat with the message it already sent instead of sending and charging again.
+Pass your own key (`idempotency_key`) to make a send safe to repeat across calls or
+processes; reusing one for a different message is a 409
+(`SMS_IDEMPOTENCY_MISMATCH`). `create_top_up` is not retried, since the charge
+may have gone through: check `list_top_ups` before trying again.
 
 ## Apps
 

@@ -34,6 +34,7 @@ class Cosmoner
     public readonly RegistriesService $registries;
     public readonly SecretsService $secrets;
     public readonly ServersService $servers;
+    public readonly SmsService $sms;
     public readonly SshKeysService $sshKeys;
     public readonly VariablesService $variables;
     public readonly WebhooksService $webhooks;
@@ -73,6 +74,7 @@ class Cosmoner
         $this->registries = new RegistriesService($this->transport, $this->config);
         $this->secrets = new SecretsService($this->transport, $this->config);
         $this->servers = new ServersService($this->transport, $this->config);
+        $this->sms = new SmsService($this->transport, $this->config);
         $this->sshKeys = new SshKeysService($this->transport, $this->config);
         $this->variables = new VariablesService($this->transport, $this->config);
         $this->webhooks = new WebhooksService($this->transport, $this->config);

@@ -39,6 +39,7 @@ from .redis import AsyncRedisService, RedisService
 from .registries import AsyncRegistriesService, RegistriesService
 from .secrets import AsyncSecretsService, SecretsService
 from .servers import AsyncServersService, ServersService
+from .sms import AsyncSmsService, SmsService
 from .ssh_keys import AsyncSshKeysService, SshKeysService
 from .variables import AsyncVariablesService, VariablesService
 from .webhook_signature import (
@@ -78,6 +79,7 @@ __all__ = [
     "AsyncRegistriesService",
     "AsyncSecretsService",
     "AsyncServersService",
+    "AsyncSmsService",
     "AsyncSshKeysService",
     "AsyncVariablesService",
     "AsyncWebhooksService",
@@ -106,6 +108,7 @@ __all__ = [
     "SecretsService",
     "ServerError",
     "ServersService",
+    "SmsService",
     "SshKeysService",
     "ValidationError",
     "VariablesService",

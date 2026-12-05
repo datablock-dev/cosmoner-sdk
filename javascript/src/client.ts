@@ -16,6 +16,7 @@ import { RedisService } from "./services/redis";
 import { RegistriesService } from "./services/registries";
 import { SecretsService } from "./services/secrets";
 import { ServersService } from "./services/servers";
+import { SmsService } from "./services/sms";
 import { SshKeysService } from "./services/ssh-keys";
 import { VariablesService } from "./services/variables";
 import { WebhooksService } from "./services/webhooks";
@@ -60,6 +61,7 @@ export class Cosmoner {
   readonly registries: RegistriesService;
   readonly secrets: SecretsService;
   readonly servers: ServersService;
+  readonly sms: SmsService;
   readonly sshKeys: SshKeysService;
   readonly variables: VariablesService;
   readonly webhooks: WebhooksService;
@@ -89,6 +91,7 @@ export class Cosmoner {
     this.registries = new RegistriesService(this.transport, this.config);
     this.secrets = new SecretsService(this.transport, this.config);
     this.servers = new ServersService(this.transport, this.config);
+    this.sms = new SmsService(this.transport, this.config);
     this.sshKeys = new SshKeysService(this.transport, this.config);
     this.variables = new VariablesService(this.transport, this.config);
     this.webhooks = new WebhooksService(this.transport, this.config);

@@ -68,7 +68,8 @@ jitter, honouring `Retry-After` when the API sends it.
   so replaying it cannot duplicate a side effect.
 - **Timeouts and 5xx** are retried only for idempotent methods. A write such as
   `email.send` is *not* replayed, because the API may have completed the send
-  before failing to answer.
+  before failing to answer. `sms.send` is the exception: the API collapses a
+  repeated idempotency key, so it is retried (see [SMS](#sms)).
 
 Set `maxRetries: 0` to disable retries entirely.
 
@@ -115,6 +116,58 @@ Sending a template needs an API key with `email-templates:read` as well as
 (`EMAIL_TEMPLATE_NOT_PUBLISHED`) when no version has been published, 422 when
 the variables do not match what the template declares or rendering hits a
 limit, and 503 when the template is briefly unavailable.
+
+## SMS
+
+Text messages sent from a project's prepaid balance, under a sender name the
+project has had approved.
+
+```typescript
+const { data } = await client.sms.send({
+  from: "Acme",
+  to: "+46701234567",
+  message: "Your order has shipped.",
+  idempotencyKey: `order-${orderId}-shipped`,
+});
+
+console.log(data.message.status, data.balance);
+```
+
+| Method | Description |
+| --- | --- |
+| `account()` | Balance, auto top-up, daily part limit and usage, and the price of a part per destination |
+| `send({ from, to, message, idempotencyKey? })` | Sends one SMS; `to` is E.164. Longer texts go as up to six parts, each charged |
+| `listMessages({ limit?, cursor? })`, `getMessage(messageId)` | The message log, newest first, with each message's delivery `status` |
+| `listSenders()` | The project's sender names, at every stage of review |
+| `createSender({ name, purpose })` | Asks for a sender name; only an `APPROVED` one can send |
+| `requestSenderReview(senderId, { message })` | Asks a person to review a name that was rejected automatically |
+| `deleteSender(senderId)` | Removes a pending or approved name; a rejected one stays (409) |
+| `listTopUps({ limit?, cursor? })` | Top-ups, newest first |
+| `previewTopUp({ amount })` | What buying `amount` would charge: tax, account credit, and the card charge |
+| `createTopUp({ amount })` | Buys credit now; `PAID`, or `PENDING` with a `paymentUrl` when the card asks for confirmation |
+| `setAutoTopUp({ enabled, threshold?, amount? })` | Buys `amount` whenever a send leaves the balance below `threshold` |
+
+Every method also takes `projectId`. The lists page with the previous page's
+`nextCursor` as `cursor`.
+
+Reads need `sms:read`, and sending and managing senders `sms:write`. Buying
+credit charges the project's card, so `createTopUp` and `setAutoTopUp` need
+`billing:write` and `previewTopUp` needs `billing:read`. Amounts are whole minor units
+(öre or cents) of the project's billing currency, before VAT. Every SMS route
+answers 404 while SMS is not enabled for the project.
+
+Sending is paid for from the prepaid balance before the message goes out: 402
+when the balance cannot cover it, 403 when the sender is not approved or SMS is
+suspended, 422 when the number is not a mobile number in a country on sale, and
+429 once the project's daily part limit is reached.
+
+`send` is the one write the client retries after a timeout or 5xx. Each send
+carries an `Idempotency-Key`, reused across retries, and the API answers a
+repeat with the message it already sent instead of sending and charging again.
+Pass your own key (`idempotencyKey`) to make a send safe to repeat across calls or
+processes; reusing one for a different message is a 409
+(`SMS_IDEMPOTENCY_MISMATCH`). `createTopUp` is not retried, since the charge
+may have gone through: check `listTopUps()` before trying again.
 
 ## Apps
 

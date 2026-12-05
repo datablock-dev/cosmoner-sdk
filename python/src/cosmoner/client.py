@@ -24,6 +24,7 @@ from .redis import AsyncRedisService, RedisService
 from .registries import AsyncRegistriesService, RegistriesService
 from .secrets import AsyncSecretsService, SecretsService
 from .servers import AsyncServersService, ServersService
+from .sms import AsyncSmsService, SmsService
 from .ssh_keys import AsyncSshKeysService, SshKeysService
 from .variables import AsyncVariablesService, VariablesService
 from .webhooks import AsyncWebhooksService, WebhooksService
@@ -72,6 +73,7 @@ class Cosmoner:
         self.registries = RegistriesService(self._transport, config)
         self.secrets = SecretsService(self._transport, config)
         self.servers = ServersService(self._transport, config)
+        self.sms = SmsService(self._transport, config)
         self.ssh_keys = SshKeysService(self._transport, config)
         self.variables = VariablesService(self._transport, config)
         self.webhooks = WebhooksService(self._transport, config)
@@ -127,6 +129,7 @@ class AsyncCosmoner:
         self.registries = AsyncRegistriesService(self._transport, config)
         self.secrets = AsyncSecretsService(self._transport, config)
         self.servers = AsyncServersService(self._transport, config)
+        self.sms = AsyncSmsService(self._transport, config)
         self.ssh_keys = AsyncSshKeysService(self._transport, config)
         self.variables = AsyncVariablesService(self._transport, config)
         self.webhooks = AsyncWebhooksService(self._transport, config)
