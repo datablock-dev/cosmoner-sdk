@@ -528,6 +528,50 @@ never overwrites a file.
 Exit codes: `0` success, `1` the API refused or the invoice was not found, `2`
 the command itself was wrong.
 
+### `cosmoner sms <command>`
+
+Sends text messages from a project's prepaid SMS balance, under a sender name
+the project has had approved, and buys the credit that pays for them.
+
+```
+$ cosmoner sms status
+balance:      100.00 SEK
+auto top-up:  off
+today:        12 of 500 parts sent
+suspended:    no
+price SE:     0.70 SEK per part (Sweden)
+
+$ cosmoner sms senders create Acme --purpose "Order confirmations for Acme customers"
+$ echo "Your order has shipped." | cosmoner sms send +46701234567 --from Acme --yes
+✓ Sent sms_1 to +46701234567: 1 part, 0.70 SEK. Balance 99.30 SEK.
+```
+
+| Command | What it does |
+| --- | --- |
+| `status` | Balance, auto top-up, today's parts against the daily limit, and the price of a part per destination |
+| `send <to> --from <sender>` | Sends one message; the text comes from `--message`, `--from-file` or a pipe. `--idempotency-key` makes a repeat return the message already sent |
+| `messages [<id>]` | The latest messages (`--limit`, `--cursor`), or one with its delivery status |
+| `senders get [<name>]` | Sender names and where each is in review |
+| `senders create <name> --purpose <text>` | Asks for a sender name; one that fits the project's verified domains may be decided at once |
+| `senders review <name> --message <text>` | Asks a person to review a name that was rejected automatically |
+| `senders delete <name>` | Removes a pending or approved name |
+| `top-ups` | The latest top-ups |
+| `top-up <amount>` | Buys credit, shown with its tax and card charge first |
+| `auto-top-up on --threshold <amount> --amount <amount>`, `auto-top-up off` | Buys `--amount` whenever a send leaves the balance below `--threshold` |
+
+Amounts are in the project's billing currency, such as `100` or `99.50`.
+`send`, `senders delete`, `top-up` and `auto-top-up on` ask first: `send`
+shows how many parts the text makes and what a part costs, and `top-up` what
+the card will be charged. `--yes` answers in advance, and without a terminal
+and without `--yes` they change nothing and exit `2`.
+
+Every command needs `sms:read`. `send` and the sender changes also need
+`sms:write`, and `top-up` and `auto-top-up` need `billing:write`, since they
+charge the card.
+
+Exit codes: `0` success, `1` the API refused or the confirmation was declined,
+`2` the command itself was wrong or needs `--yes`.
+
 ## Update notices
 
 When a newer CLI is out, a one-line notice follows a command's output — at

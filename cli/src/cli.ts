@@ -21,6 +21,7 @@ import { LOGIN_HELP, runLogin } from "./commands/login";
 import { LOGOUT_HELP, runLogout } from "./commands/logout";
 import { runSchema, SCHEMA_HELP } from "./commands/schema";
 import { runSecrets, SECRETS_HELP, SECRETS_VALUE_FLAGS } from "./commands/secrets";
+import { runSms, SMS_HELP, SMS_VALUE_FLAGS } from "./commands/sms";
 import { runUpload, UPLOAD_HELP, UPLOAD_VALUE_FLAGS } from "./commands/upload";
 import { runUse, USE_HELP } from "./commands/use";
 import { runValidate, VALIDATE_HELP } from "./commands/validate";
@@ -59,6 +60,9 @@ Billing
   invoices   List a project's invoices, export them as CSV, or save one as a
              PDF.
 
+Messaging
+  sms        Send text messages, manage sender names, and buy SMS credit.
+
 Deploying
   deploy     Deploy an image app and wait for it to go live.
   upload     Upload a folder to a web hosting site over SFTP.
@@ -90,6 +94,7 @@ const VALUE_FLAGS: Record<string, readonly string[]> = {
   secrets: SECRETS_VALUE_FLAGS,
   variables: VARIABLES_VALUE_FLAGS,
   invoices: INVOICES_VALUE_FLAGS,
+  sms: SMS_VALUE_FLAGS,
   login: [],
   use: [],
   logout: [],
@@ -118,6 +123,7 @@ export const COMMAND_HELP: Record<string, string> = {
   secrets: SECRETS_HELP,
   variables: VARIABLES_HELP,
   invoices: INVOICES_HELP,
+  sms: SMS_HELP,
   login: LOGIN_HELP,
   use: USE_HELP,
   logout: LOGOUT_HELP,
@@ -194,6 +200,8 @@ export function run(
         return runVariables(args, cwd, env).catch((err: unknown) => reportUsage(err, command));
       case "invoices":
         return runInvoices(args, cwd, env).catch((err: unknown) => reportUsage(err, command));
+      case "sms":
+        return runSms(args, cwd, env).catch((err: unknown) => reportUsage(err, command));
       case "login":
         return runLogin(args, env).catch((err: unknown) => reportUsage(err, command));
       case "use":
