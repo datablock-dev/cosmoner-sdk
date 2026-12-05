@@ -171,7 +171,7 @@ function readFilters(args: ParsedArgs): InvoiceFilterParams {
 }
 
 /** --limit as a whole number from 1 to 100, the API's page size. */
-function readLimit(args: ParsedArgs): number {
+export function readLimit(args: ParsedArgs): number {
   const raw = readValue(args, "limit");
   if (raw === undefined) return DEFAULT_LIMIT;
   const limit = Number(raw);
@@ -339,7 +339,7 @@ function csvCell(value: string): string {
 }
 
 /** Digits after the decimal point in a currency: 2 for USD, 0 for JPY. */
-function fractionDigits(currency: string): number {
+export function fractionDigits(currency: string): number {
   try {
     return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
   } catch {
@@ -354,7 +354,7 @@ function toDecimal(minorUnits: number, currency: string): string {
 }
 
 /** Minor units as an amount with its currency, for the terminal: `49.00 USD`. */
-function formatAmount(minorUnits: number, currency: string): string {
+export function formatAmount(minorUnits: number, currency: string): string {
   return `${toDecimal(minorUnits, currency)} ${currency}`;
 }
 
