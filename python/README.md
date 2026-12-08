@@ -278,9 +278,10 @@ API key with `hosting:read`.
 | `get(site_id, *, credentials=False, project_id=None)` | One site; `credentials=True` adds `sftpPassword` |
 | `access(site_id, *, project_id=None)` | `username`, `host`, `sftp.port` and `ssh.port`/`ssh.enabled` |
 | `delete(site_id, *, project_id=None)` | Permanently deletes a site |
-| `prices(*, project_id=None)` | Each tier's `monthly` price in minor units, with its `currency` |
-| `preview(*, tier, extra_storage_gb=0, project_id=None)` | Prices a site without creating it |
-| `create(*, site_name, tier=None, php_version=None, database=None, extra_storage_gb=None, project_id=None)` | Creates a site and charges for it; `database` names a database to create with it |
+| `prices(*, project_id=None)` | Each tier's `monthly` and `yearly` price in minor units, with its `currency` |
+| `preview(*, tier, extra_storage_gb=0, billing_interval=None, project_id=None)` | Prices a site without creating it; `billing_interval="YEAR"` quotes a year paid upfront |
+| `create(*, site_name, tier=None, billing_interval=None, php_version=None, database=None, extra_storage_gb=None, project_id=None)` | Creates a site and charges for it; `database` names a database to create with it, and `billing_interval="YEAR"` pays a year upfront |
+| `set_renewal(site_id, *, renew, project_id=None)` | Turns a year-paid site's renewal off (the site is deleted when its year ends) or back on |
 | `image(site_id, *, project_id=None)` | The build the site runs, the `update` it can take, any `forcedUpdate` deadline, the `rollback` it can return to, and `php` with the `offered` versions |
 | `update_image(site_id, *, project_id=None)` | Moves the site to the newest patched build of its PHP version |
 | `rollback_image(site_id, *, project_id=None)` | Returns the site to the build before its last change, within 7 days |
@@ -294,6 +295,10 @@ API key with `hosting:read`.
 | `detach_domain(site_id, domain_id, *, project_id=None)` | Detaches a hostname; a folder it served stays |
 
 The password needs no scope beyond `hosting:read`, so guard the key accordingly.
+
+A site paid by the year is charged a year of its tier upfront, for less than
+twelve monthly payments; extra storage and backups stay monthly. The
+year is not refunded. `set_renewal` answers 400 for a site paid monthly.
 
 `update_image`, `rollback_image` and `set_php_version` restart the site before
 they return, and each returns the image status afterwards. Only the versions in

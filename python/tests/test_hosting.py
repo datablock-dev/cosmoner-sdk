@@ -355,6 +355,73 @@ class TestHostingCreate:
         assert httpx_mock.get_requests() == []
 
 
+class TestHostingYearly:
+    """Tests for paying a site by the year and its renewal."""
+
+    def test_previews_and_creates_a_year(self, client, httpx_mock):
+        httpx_mock.add_response(
+            url=f"{BASE}/preview?tier=STARTER&extraStorageGb=0&billingInterval=YEAR",
+            json={"success": True, "data": {**PREVIEW, "yearly": 3000}},
+        )
+        httpx_mock.add_response(
+            url=BASE,
+            method="POST",
+            status_code=201,
+            json={"success": True, "data": {"tenantId": "site-1", "status": "PENDING"}},
+        )
+
+        quote = client.hosting.preview(tier="STARTER", billing_interval="YEAR")
+        client.hosting.create(site_name="blog", billing_interval="YEAR")
+
+        assert quote["data"]["yearly"] == 3000
+        create = httpx_mock.get_requests()[1]
+        assert json.loads(create.content) == {
+            "siteName": "blog",
+            "billingInterval": "YEAR",
+        }
+
+    def test_turns_renewal_off(self, client, httpx_mock):
+        renewal = {"paidUntil": "2027-12-08T00:00:00.000Z", "renewalCancelledAt": None}
+        httpx_mock.add_response(
+            url=f"{BASE}/site-1/renewal",
+            method="PATCH",
+            json={"success": True, "data": renewal},
+        )
+
+        result = client.hosting.set_renewal("site-1", renew=False)
+
+        assert result["data"] == renewal
+        assert json.loads(httpx_mock.get_request().content) == {"renew": False}
+
+    def test_requires_a_site_and_a_bool_before_any_request(self, client, httpx_mock):
+        with pytest.raises(ValueError, match="site_id is required"):
+            client.hosting.set_renewal("", renew=True)
+        with pytest.raises(ValueError, match="True or False"):
+            client.hosting.set_renewal("site-1", renew="no")  # type: ignore[arg-type]
+
+        assert httpx_mock.get_requests() == []
+
+    async def test_async_turns_renewal_back_on(self, httpx_mock):
+        httpx_mock.add_response(
+            url=f"{BASE}/site-1/renewal",
+            method="PATCH",
+            json={
+                "success": True,
+                "data": {"paidUntil": None, "renewalCancelledAt": None},
+            },
+        )
+
+        async with AsyncCosmoner(
+            api_key="key-123",
+            project_id="proj-1",
+            base_url="https://api.test.dev",
+            max_retries=0,
+        ) as client:
+            await client.hosting.set_renewal("site-1", renew=True)
+
+        assert json.loads(httpx_mock.get_request().content) == {"renew": True}
+
+
 class TestAsyncHostingCreate:
     """Tests for pricing and creating a hosting site through the async client."""
 

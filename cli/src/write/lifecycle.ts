@@ -1,15 +1,16 @@
 /**
  * The verbs that change something already there: renaming a server or a
  * project, powering a server, setting a domain up for email, rotating a
- * shared database's password, and moving a hosting site's image, PHP version
- * and email.
+ * shared database's password, and moving a hosting site's image, PHP version,
+ * email and yearly renewal.
  *
  * Several of them ask first. Stopping and rebooting a server take whatever
  * runs on it offline, rotating a password breaks every connection still using
  * the old one, and the first email verification on a plan with a monthly
  * price bills it. A hosting site's image update, rollback and PHP version
- * change each restart the site, turning its email on bills every message, and
- * turning it off deletes the credential it sends with. Starting a server,
+ * change each restart the site, turning its email on bills every message,
+ * turning it off deletes the credential it sends with, and a yearly site's
+ * renewal decides whether it is billed for another year or deleted. Starting a server,
  * renaming and setting a domain up cost nothing and are undone as easily, so
  * they run straight away.
  */
@@ -309,6 +310,22 @@ function buildName(build: { tag: string | null; phpVersion: string }): string {
   return build.tag ?? `an unpinned PHP ${build.phpVersion} build`;
 }
 
+/** "8 Dec 2027" from an ISO timestamp. */
+function longDay(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+/** What `hosting renewal` prints in text: whether a yearly site renews, and when. */
+function renewalText(name: string, row: Row): string {
+  if (row.billingInterval !== "YEAR" || typeof row.paidUntil !== "string") return `Site "${name}" is paid monthly; it has no yearly renewal.`;
+  const until = longDay(row.paidUntil);
+  if (row.renewalCancelledAt) return `Site "${name}" is paid until ${until}. Renewal is off: on ${until} the site is deleted with its files, databases and domains. cosmoner hosting renewal ${name} on keeps it.`;
+  const tier = String(row.renewalTier ?? row.tier).toLowerCase();
+  return `Site "${name}" is paid until ${until}, and renews then for another year of the ${tier} tier.`;
+}
+
 /** What `hosting image` prints in text: where the site stands, one fact per line. */
 function imageText(name: string, status: HostingImageStatus): string {
   const { current, update, forcedUpdate, rollback, php } = status;
@@ -344,7 +361,7 @@ function splitAddress(address: string): { localPart: string; domain: string } {
   return { localPart: address.slice(0, at), domain: address.slice(at + 1).toLowerCase() };
 }
 
-/** `cosmoner hosting image|update|rollback|php|mail`. */
+/** `cosmoner hosting image|update|rollback|php|mail|renewal`. */
 export const HOSTING_SITE_ACTIONS: Record<string, ProductAction<Row>> = {
   image: {
     usage: "image <site>",
@@ -535,6 +552,64 @@ Reading needs hosting:read; on and off need hosting:write and email:write.`,
         if (refused !== null) return refused;
         const { data } = await client.hosting.enableMail(row.id as string, { emailDomainId: domain.id, localPart: address.localPart });
         printResult(format, data, `Site "${name}" sends email as ${data.fromAddress}.`);
+        return 0;
+      });
+    },
+  },
+
+  renewal: {
+    usage: "renewal <site> [on|off] [--yes]",
+    help: `Shows whether a site paid by the year renews, and when its year ends.
+
+cosmoner hosting renewal <site> off
+  Stops the next year's charge. When the paid year ends the site is deleted
+  with its files, databases and domains; the year already paid is not
+  refunded. Asks first; --yes skips the question.
+
+cosmoner hosting renewal <site> on
+  Turns renewal back on before the year ends, so the site is charged for
+  another year then. Asks first; --yes skips the question.
+
+Reading needs hosting:read; on and off need hosting:write.`,
+    valueFlags: [...WRITE_VALUE_FLAGS],
+    switches: ["yes"],
+    run: (args, env, resource) => {
+      const given = args.positional.slice(1);
+      const [ref, state] = operands(args, given.length > 1 ? ["site", "on or off"] : ["site"], "hosting renewal <site> [on|off]");
+      if (state !== undefined && state !== "on" && state !== "off") throw new UsageError(`Say on or off, not "${state}": cosmoner hosting renewal <site> on|off`);
+      const format = readFormat(args);
+
+      return runWrite(args, env, state === undefined ? "hosting:read" : "hosting:write", async (client) => {
+        const row = await findRow(resource, client, ref);
+        if (!row) return 1;
+        const name = row.siteName as string;
+        const yearly = row.billingInterval === "YEAR" && typeof row.paidUntil === "string";
+        if (state === undefined) {
+          printResult(format, { billingInterval: row.billingInterval, paidUntil: row.paidUntil ?? null, renewalCancelledAt: row.renewalCancelledAt ?? null, renewalTier: row.renewalTier ?? null }, renewalText(name, row));
+          return 0;
+        }
+        if (!yearly) {
+          console.error(`Site "${name}" is paid monthly; it has no yearly renewal to turn ${state}.`);
+          return 1;
+        }
+
+        const renews = !row.renewalCancelledAt;
+        if (renews === (state === "on")) {
+          printResult(format, { paidUntil: row.paidUntil, renewalCancelledAt: row.renewalCancelledAt ?? null }, renewalText(name, row));
+          return 0;
+        }
+
+        const until = longDay(row.paidUntil as string);
+        const tier = String(row.renewalTier ?? row.tier).toLowerCase();
+        const summary =
+          state === "off"
+            ? `This turns off renewal for site "${name}". It is not charged again, and on ${until} it is deleted with its files, databases and domains. The year already paid is not refunded. cosmoner hosting renewal ${name} on keeps it, until then.`
+            : `This turns renewal back on for site "${name}". On ${until} it is charged for another year of the ${tier} tier, which is not refunded.`;
+        const refused = refusal(await confirm(args, summary, `Turn ${state} renewal for site "${name}"?`));
+        if (refused !== null) return refused;
+
+        const { data } = await client.hosting.setRenewal(row.id as string, { renew: state === "on" });
+        printResult(format, data, renewalText(name, { ...row, ...data }));
         return 0;
       });
     },

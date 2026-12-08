@@ -314,6 +314,13 @@ not check it. A site never changes build on its own, except for a fix to a
 critical or known-exploited vulnerability, applied during the night after
 `forcedUpdate.deadline`. These need `hosting:write`.
 
+A site can be paid by the year: `create(['siteName' => 'blog', 'billingInterval' => 'YEAR'])`
+charges a year of the tier upfront, for less than twelve monthly payments; extra
+storage and backups stay monthly. The year is not refunded.
+`setRenewal($siteId, false)` stops the next year, and the site is deleted when
+its paid year ends; `setRenewal($siteId, true)` turns renewal back on. It
+answers 400 for a site paid monthly and needs `hosting:write`.
+
 `enableMail()` lets the site's PHP `mail()` send as `<localPart>@<domain>`
 through a new SMTP credential, and every email it sends is billed on the
 project's email plan. `enableMail()` and `disableMail()` need `email:write` as
@@ -372,7 +379,7 @@ Every delete is permanent.
 | `servers` | `update($serverId, ['name' => …])`, `powerOn($serverId)`, `powerOff($serverId)`, `reboot($serverId)`, `delete($serverId)` |
 | `buckets` | `delete($bucketId)` — with every object in it and its access credentials |
 | `registries` | `delete($registryId)` — with every repository and image in it |
-| `hosting` | `updateImage($siteId)`, `rollbackImage($siteId)`, `setPhpVersion($siteId, $phpVersion)`, `enableMail($siteId, ['emailDomainId' => …, 'localPart' => …])`, `disableMail($siteId)`, `attachDomain($siteId, ['hostname' => …])`, `updateDomain($siteId, $domainId, [...])`, `detachDomain($siteId, $domainId)`, `delete($siteId)` |
+| `hosting` | `updateImage($siteId)`, `rollbackImage($siteId)`, `setPhpVersion($siteId, $phpVersion)`, `setRenewal($siteId, $renew)`, `enableMail($siteId, ['emailDomainId' => …, 'localPart' => …])`, `disableMail($siteId)`, `attachDomain($siteId, ['hostname' => …])`, `updateDomain($siteId, $domainId, [...])`, `detachDomain($siteId, $domainId)`, `delete($siteId)` |
 | `email` | `createDomain($domainId)`, `createExternalDomain($domainName)`, `verifyDomain($emailDomainId)`, `createCredential($emailDomainId, ['label' => …, 'fromAddress' => …])`, `deleteCredential($emailDomainId, $credentialId)` — returns nothing, `deleteDomain($emailDomainId)` — returns nothing |
 | `iam` | `create(['label' => …, 'storage' => […], 'registry' => […]])`, `delete($iamUserName)` — returns nothing |
 
@@ -456,7 +463,7 @@ not sent. An empty required field, or a key the method does not take, throws
 | `databases` | `previewDedicated($size)` | `createDedicated(['name', 'size', 'version', 'region', 'engine'])` |
 | `buckets` | `preview($tier = 'STARTER')` | `create(['name', 'region', 'tier', 'publicAccess', 'versioning', 'cdnEnabled'])` |
 | `registries` | `preview()`, `providers()` | `create(['name', 'region', 'provider'])` |
-| `hosting` | `prices()`, `preview(['tier' => …, 'extraStorageGb' => …])` | `create(['siteName', 'tier', 'phpVersion', 'database', 'extraStorageGb'])` |
+| `hosting` | `prices()`, `preview(['tier' => …, 'extraStorageGb' => …, 'billingInterval' => …])` | `create(['siteName', 'tier', 'billingInterval', 'phpVersion', 'database', 'extraStorageGb'])` |
 | `apps` | `preview($size)` | `createDraft([...])`, then `create(['draftId' => …, 'size' => …])` |
 | `apps` | `sizes($appId)`, `resizePreview($appId, $size)` | `resize($appId, $size)` |
 

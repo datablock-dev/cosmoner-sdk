@@ -283,6 +283,21 @@ await client.hosting.updateDomain(siteId, attached.domainId, { kind: "REDIRECT",
 await client.hosting.detachDomain(siteId, attached.domainId);
 ```
 
+A site can be paid by the year: `create({ siteName, billingInterval: "YEAR" })`
+charges a year of the tier upfront, for less than twelve monthly payments, and
+`preview` with the same `billingInterval` quotes it, with `yearly` and
+`renewsAt`. Extra storage and backups stay monthly. The year is not
+refunded, and a year-paid site renews unless its renewal is turned off:
+
+```ts
+await client.hosting.setRenewal(siteId, { renew: false }); // deleted when the paid year ends
+await client.hosting.setRenewal(siteId, { renew: true }); // renews again
+```
+
+A site's `billingInterval`, `paidUntil` and `renewalCancelledAt` say where it
+stands. `setRenewal` answers 400 for a site paid monthly and needs
+`hosting:write`.
+
 `attachDomain` takes one of the project's verified domains, or a subdomain of
 one; anything else is refused with a 422. A website is served from
 `<hostname>/public_html` unless `path` names another folder. `updateDomain`

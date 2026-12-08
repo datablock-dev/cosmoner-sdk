@@ -488,3 +488,64 @@ describe("cosmoner hosting image|update|rollback|php|mail", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
+
+describe("cosmoner hosting renewal", () => {
+  const H = `${P}/hosting/shared`;
+  const YEARLY = { id: "site-1", siteName: "blog", tier: "STARTER", status: "ACTIVE", billingInterval: "YEAR", paidUntil: "2027-12-08T00:00:00.000Z", renewalCancelledAt: null, renewalTier: null };
+  const CANCELLED = { ...YEARLY, renewalCancelledAt: "2026-12-08T10:00:00.000Z" };
+  const MONTHLY = { id: "site-2", siteName: "shop", tier: "GROWTH", status: "ACTIVE", billingInterval: "MONTH", paidUntil: null, renewalCancelledAt: null, renewalTier: null };
+
+  it("shows when a yearly site renews, and that a monthly one does not", async () => {
+    routes({ [`GET ${H}`]: [[YEARLY, MONTHLY]] });
+
+    const yearly = await cli(["hosting", "renewal", "blog"]);
+    const monthly = await cli(["hosting", "renewal", "shop"]);
+
+    expect(yearly.code).toBe(0);
+    expect(yearly.stdout).toContain('Site "blog" is paid until 8 Dec 2027, and renews then for another year of the starter tier.');
+    expect(monthly.code).toBe(0);
+    expect(monthly.stdout).toContain('Site "shop" is paid monthly; it has no yearly renewal.');
+  });
+
+  it("off asks, warns that the site is deleted and the year not refunded, then turns it off", async () => {
+    routes({ [`GET ${H}`]: [[YEARLY]], [`PATCH ${H}/site-1/renewal`]: [{ paidUntil: YEARLY.paidUntil, renewalCancelledAt: CANCELLED.renewalCancelledAt }] });
+
+    const result = await cli(["hosting", "renewal", "blog", "off"]);
+
+    expect(result.code).toBe(0);
+    expect(askYesNo).toHaveBeenCalledWith('Turn off renewal for site "blog"?');
+    expect(result.stderr).toContain("on 8 Dec 2027 it is deleted with its files, databases and domains");
+    expect(result.stderr).toContain("not refunded");
+    expect(bodyOf(`PATCH ${H}/site-1/renewal`)).toEqual({ renew: false });
+    expect(result.stdout).toContain("Renewal is off");
+  });
+
+  it("on --yes turns a cancelled renewal back on", async () => {
+    routes({ [`GET ${H}`]: [[CANCELLED]], [`PATCH ${H}/site-1/renewal`]: [{ paidUntil: YEARLY.paidUntil, renewalCancelledAt: null }] });
+
+    const result = await cli(["hosting", "renewal", "blog", "on", "--yes"]);
+
+    expect(result.code).toBe(0);
+    expect(bodyOf(`PATCH ${H}/site-1/renewal`)).toEqual({ renew: true });
+    expect(result.stdout).toContain("renews then for another year");
+  });
+
+  it("changes nothing when declined, unattended, already so, or paid monthly", async () => {
+    routes({ [`GET ${H}`]: [[YEARLY, MONTHLY]] });
+
+    vi.mocked(stdinIsTty).mockReturnValue(false);
+    expect((await cli(["hosting", "renewal", "blog", "off"])).code).toBe(2);
+    vi.mocked(stdinIsTty).mockReturnValue(true);
+    vi.mocked(askYesNo).mockResolvedValue(false);
+    expect((await cli(["hosting", "renewal", "blog", "off"])).code).toBe(1);
+    expect((await cli(["hosting", "renewal", "blog", "on"])).code).toBe(0);
+    expect((await cli(["hosting", "renewal", "shop", "off", "--yes"])).code).toBe(1);
+
+    expect(requested().filter((key) => !key.startsWith("GET"))).toEqual([]);
+  });
+
+  it("rejects a bad command line with exit 2", async () => {
+    expect((await cli(["hosting", "renewal", "blog", "maybe"])).code).toBe(2);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});

@@ -270,7 +270,7 @@ terminal and no `--yes` nothing is ordered and the command exits 2.
 | `cosmoner databases create <name> --size <size> [--version] [--region]` | `databases sizes` |
 | `cosmoner buckets create <name> --region <aws-region> [--tier] [--public] [--versioning] [--cdn]` | |
 | `cosmoner registries create <name> --region <region> [--provider]` | `registries providers` |
-| `cosmoner hosting create <site> [--tier] [--php] [--database <name>] [--extra-storage <gb>]` | `hosting plans` |
+| `cosmoner hosting create <site> [--tier] [--yearly] [--php] [--database <name>] [--extra-storage <gb>]` | `hosting plans` |
 | `cosmoner apps create <name> --size <size> (--image <image> \| --repo <owner/repo>) [options]` | `apps sizes`, `apps regions` |
 | `cosmoner apps resize <app> --size <size>` | `apps sizes` |
 
@@ -314,6 +314,7 @@ no resources, and only by its owner. The other write commands are:
 | `cosmoner hosting update <site>` / `rollback <site>` | Moves the site to the newest patched build of its PHP version, or back to the build it ran before its last change, within 7 days. Both restart the site and ask first. |
 | `cosmoner hosting php <site> <version>` | Moves the site to another offered PHP version. Restarts the site; asks first. |
 | `cosmoner hosting mail <site> [on --from <address> \| off]` | Shows whether the site's PHP `mail()` sends; `on` lets it send as `<address>` on a verified email domain, billing every email, and `off` stops it and deletes its SMTP credential. Both ask first. |
+| `cosmoner hosting renewal <site> [on \| off]` | Shows whether a site paid by the year (`hosting create --yearly`) renews, and when its year ends; `off` stops the next year's charge and the site is deleted when its year ends, and `on` turns renewal back on. The year paid is not refunded. Both ask first. |
 | `cosmoner hosting domains <site>` | Lists the domains a site answers on, what each does and whether it is live. |
 | `cosmoner hosting domains <site> attach <hostname> [--path <folder> \| --redirect <url> [--temporary] \| --parked]` | Points one of the project's verified domains, or a subdomain of one, at the site, by default as a website in its own folder. Prints the DNS records, saying whether they were added for you. |
 | `cosmoner hosting domains <site> change <hostname> --website \| --path <folder> \| --redirect <url> [--temporary] \| --parked` | Changes what an attached domain does. |

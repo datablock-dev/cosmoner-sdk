@@ -23,17 +23,23 @@ def _credentials_params(credentials: bool) -> dict[str, str] | None:
     return {"credentials": "true"} if credentials else None
 
 
-def _preview_params(tier: str, extra_storage_gb: int) -> dict[str, Any]:
+def _preview_params(
+    tier: str, extra_storage_gb: int, billing_interval: str | None
+) -> dict[str, Any]:
     """Validates preview arguments and shapes them into the query string."""
     if not tier:
         raise ValueError("tier is required")
 
-    return {"tier": tier, "extraStorageGb": extra_storage_gb}
+    params: dict[str, Any] = {"tier": tier, "extraStorageGb": extra_storage_gb}
+    if billing_interval is not None:
+        params["billingInterval"] = billing_interval
+    return params
 
 
 def _create_payload(
     site_name: str,
     tier: str | None,
+    billing_interval: str | None,
     php_version: str | None,
     database: str | None,
     extra_storage_gb: int | None,
@@ -45,6 +51,8 @@ def _create_payload(
     payload: dict[str, Any] = {"siteName": site_name}
     if tier is not None:
         payload["tier"] = tier
+    if billing_interval is not None:
+        payload["billingInterval"] = billing_interval
     if php_version is not None:
         payload["phpVersion"] = php_version
     if database is not None:
@@ -53,6 +61,14 @@ def _create_payload(
         payload["extraStorageGb"] = extra_storage_gb
 
     return payload
+
+
+def _renewal_payload(renew: bool) -> dict[str, Any]:
+    """Rejects anything but a real bool, so a truthy string cannot turn renewal on."""
+    if not isinstance(renew, bool):
+        raise ValueError("renew must be True or False")
+
+    return {"renew": renew}
 
 
 def _require_php_version(php_version: str) -> None:
@@ -181,7 +197,11 @@ class HostingService:
         return result
 
     def prices(self, *, project_id: str | None = None) -> dict[str, Any]:
-        """Lists each tier's ``monthly`` price, in minor units, with its ``currency``."""
+        """Lists each tier's ``monthly`` and ``yearly`` price, with its ``currency``.
+
+        Amounts are in minor units; ``yearly`` is null for a tier not offered by
+        the year.
+        """
         result: dict[str, Any] = self._transport.request(
             "GET", f"{self._base_path(project_id)}/prices"
         )
@@ -192,6 +212,7 @@ class HostingService:
         *,
         tier: str,
         extra_storage_gb: int = 0,
+        billing_interval: str | None = None,
         project_id: str | None = None,
     ) -> dict[str, Any]:
         """Prices a site on ``tier``, plus any extra storage, without creating it.
@@ -199,8 +220,10 @@ class HostingService:
         The ``monthly`` charge is exact. ``dueToday`` is an estimate for a project
         that already has a subscription, because the real charge is prorated onto
         it. Amounts are integers in minor units; ``monthly`` excludes tax.
+        ``billing_interval="YEAR"`` prices a year paid upfront, adding ``yearly``
+        and ``renewsAt``.
         """
-        params = _preview_params(tier, extra_storage_gb)
+        params = _preview_params(tier, extra_storage_gb, billing_interval)
 
         result: dict[str, Any] = self._transport.request(
             "GET", f"{self._base_path(project_id)}/preview", params=params
@@ -212,6 +235,7 @@ class HostingService:
         *,
         site_name: str,
         tier: str | None = None,
+        billing_interval: str | None = None,
         php_version: str | None = None,
         database: str | None = None,
         extra_storage_gb: int | None = None,
@@ -219,7 +243,9 @@ class HostingService:
     ) -> dict[str, Any]:
         """Creates a site, charging the project's saved card immediately.
 
-        The charge is a prorated invoice. A project that cannot be billed is
+        The charge is a prorated invoice, or the whole year with
+        ``billing_interval="YEAR"``, which is not refunded; extra storage and
+        backups stay monthly. A project that cannot be billed is
         refused with 402 (``ORG_PAYMENT_METHOD_REQUIRED``,
         ``BILLER_PAYMENT_METHOD_REQUIRED`` or ``PAYMENT_REQUIRED``) before anything
         is created. ``database`` names a database to create alongside the site.
@@ -227,11 +253,29 @@ class HostingService:
         ``databaseError`` when one was asked for.
         """
         payload = _create_payload(
-            site_name, tier, php_version, database, extra_storage_gb
+            site_name, tier, billing_interval, php_version, database, extra_storage_gb
         )
 
         result: dict[str, Any] = self._transport.request(
             "POST", self._base_path(project_id), json=payload
+        )
+        return result
+
+    def set_renewal(
+        self, site_id: str, *, renew: bool, project_id: str | None = None
+    ) -> dict[str, Any]:
+        """Turns a yearly site's renewal off or back on.
+
+        Off, the next year is not charged and the site, with its files and
+        databases, is deleted when the paid year ends; the year already paid is
+        not refunded. Answers 400 for a site paid monthly. The response carries
+        ``paidUntil`` and ``renewalCancelledAt``.
+        """
+        _require_site_id(site_id)
+        payload = _renewal_payload(renew)
+
+        result: dict[str, Any] = self._transport.request(
+            "PATCH", f"{self._base_path(project_id)}/{site_id}/renewal", json=payload
         )
         return result
 
@@ -485,7 +529,11 @@ class AsyncHostingService:
         return result
 
     async def prices(self, *, project_id: str | None = None) -> dict[str, Any]:
-        """Lists each tier's ``monthly`` price, in minor units, with its ``currency``."""
+        """Lists each tier's ``monthly`` and ``yearly`` price, with its ``currency``.
+
+        Amounts are in minor units; ``yearly`` is null for a tier not offered by
+        the year.
+        """
         result: dict[str, Any] = await self._transport.request(
             "GET", f"{self._base_path(project_id)}/prices"
         )
@@ -496,6 +544,7 @@ class AsyncHostingService:
         *,
         tier: str,
         extra_storage_gb: int = 0,
+        billing_interval: str | None = None,
         project_id: str | None = None,
     ) -> dict[str, Any]:
         """Prices a site on ``tier``, plus any extra storage, without creating it.
@@ -503,8 +552,10 @@ class AsyncHostingService:
         The ``monthly`` charge is exact. ``dueToday`` is an estimate for a project
         that already has a subscription, because the real charge is prorated onto
         it. Amounts are integers in minor units; ``monthly`` excludes tax.
+        ``billing_interval="YEAR"`` prices a year paid upfront, adding ``yearly``
+        and ``renewsAt``.
         """
-        params = _preview_params(tier, extra_storage_gb)
+        params = _preview_params(tier, extra_storage_gb, billing_interval)
 
         result: dict[str, Any] = await self._transport.request(
             "GET", f"{self._base_path(project_id)}/preview", params=params
@@ -516,6 +567,7 @@ class AsyncHostingService:
         *,
         site_name: str,
         tier: str | None = None,
+        billing_interval: str | None = None,
         php_version: str | None = None,
         database: str | None = None,
         extra_storage_gb: int | None = None,
@@ -523,7 +575,9 @@ class AsyncHostingService:
     ) -> dict[str, Any]:
         """Creates a site, charging the project's saved card immediately.
 
-        The charge is a prorated invoice. A project that cannot be billed is
+        The charge is a prorated invoice, or the whole year with
+        ``billing_interval="YEAR"``, which is not refunded; extra storage and
+        backups stay monthly. A project that cannot be billed is
         refused with 402 (``ORG_PAYMENT_METHOD_REQUIRED``,
         ``BILLER_PAYMENT_METHOD_REQUIRED`` or ``PAYMENT_REQUIRED``) before anything
         is created. ``database`` names a database to create alongside the site.
@@ -531,11 +585,29 @@ class AsyncHostingService:
         ``databaseError`` when one was asked for.
         """
         payload = _create_payload(
-            site_name, tier, php_version, database, extra_storage_gb
+            site_name, tier, billing_interval, php_version, database, extra_storage_gb
         )
 
         result: dict[str, Any] = await self._transport.request(
             "POST", self._base_path(project_id), json=payload
+        )
+        return result
+
+    async def set_renewal(
+        self, site_id: str, *, renew: bool, project_id: str | None = None
+    ) -> dict[str, Any]:
+        """Turns a yearly site's renewal off or back on.
+
+        Off, the next year is not charged and the site, with its files and
+        databases, is deleted when the paid year ends; the year already paid is
+        not refunded. Answers 400 for a site paid monthly. The response carries
+        ``paidUntil`` and ``renewalCancelledAt``.
+        """
+        _require_site_id(site_id)
+        payload = _renewal_payload(renew)
+
+        result: dict[str, Any] = await self._transport.request(
+            "PATCH", f"{self._base_path(project_id)}/{site_id}/renewal", json=payload
         )
         return result
 

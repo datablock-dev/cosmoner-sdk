@@ -20,6 +20,10 @@ export interface CheckoutPreview {
   currency: string;
   /** When the next invoice is drawn, as an ISO timestamp. */
   nextBillingDate: string;
+  /** A resource paid by the year: the yearly price, before tax. */
+  yearly?: number;
+  /** A resource paid by the year: when the paid year ends, as an ISO timestamp. */
+  renewsAt?: string;
 }
 
 /** The price of moving an existing resource to another plan or size. */

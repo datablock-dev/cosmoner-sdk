@@ -39,6 +39,17 @@ export interface HostingSite {
   tier: string;
   sshEnabled: boolean;
   status: HostingSiteStatus;
+  /** How the tier is paid for. */
+  billingInterval: HostingBillingInterval;
+  /** A site paid by the year: when the paid year ends. Null for a monthly site. */
+  paidUntil: string | null;
+  /**
+   * A site paid by the year: when its renewal was turned off, or null while it
+   * renews. A site whose renewal is off is deleted when its year ends.
+   */
+  renewalCancelledAt: string | null;
+  /** A site paid by the year: the lower tier it moves to at renewal, or null. */
+  renewalTier: HostingTier | null;
   /** Public SFTP/SSH hostname; null when the environment has none configured. */
   sftpHost: string | null;
   sftpPort: number | null;
@@ -88,16 +99,26 @@ export type DeleteHostingSiteResponse = Envelope<Record<string, never>>;
 /** A hosting plan. */
 export type HostingTier = "STARTER" | "GROWTH" | "SCALE";
 
-/** A hosting plan's price. `monthly` is in minor units. */
+/**
+ * How a site's tier is paid for: `MONTH`, or `YEAR`, a year upfront for less.
+ * A year is not refunded, whether the site is deleted or downgraded.
+ */
+export type HostingBillingInterval = "MONTH" | "YEAR";
+
+/** A hosting plan's price. Amounts are in minor units. */
 export interface HostingPrice {
   tier: HostingTier;
   monthly: number;
+  /** The price of a year paid upfront, or null when the plan is not offered by the year. */
+  yearly: number | null;
   currency: string;
 }
 
 /** Arguments accepted by `client.hosting.preview()`. */
 export interface PreviewHostingSiteParams extends ProjectScopedParams {
   tier: HostingTier;
+  /** Prices a year paid upfront with `YEAR`. Defaults to `MONTH`. */
+  billingInterval?: HostingBillingInterval;
   /** Extra storage in 10 GB blocks, up to 50. */
   extraStorageGb?: number;
 }
@@ -108,6 +129,11 @@ export interface CreateHostingSiteParams extends ProjectScopedParams {
   siteName: string;
   /** Defaults to `STARTER` server-side. */
   tier?: HostingTier;
+  /**
+   * `YEAR` charges a year of the tier upfront, which is not refunded. Extra
+   * storage and backups stay monthly. Defaults to `MONTH` server-side.
+   */
+  billingInterval?: HostingBillingInterval;
   /** One of the offered PHP versions; the API owns that list and picks a default when left out. */
   phpVersion?: string;
   /** Creates a MySQL database with this name alongside the site. */
@@ -115,7 +141,22 @@ export interface CreateHostingSiteParams extends ProjectScopedParams {
   extraStorageGb?: number;
 }
 
+/** Arguments accepted by `client.hosting.setRenewal()`. */
+export interface SetHostingRenewalParams extends ProjectScopedParams {
+  /** `false` stops the next year's charge, and the site is deleted when its year ends; `true` turns renewal back on. */
+  renew: boolean;
+}
+
+/** A yearly site's renewal as it stands after `setRenewal()`. */
+export interface HostingRenewal {
+  /** When the paid year ends. */
+  paidUntil: string | null;
+  /** When the renewal was turned off, or null while the site renews. */
+  renewalCancelledAt: string | null;
+}
+
 export type ListHostingPricesResponse = Envelope<HostingPrice[]>;
+export type SetHostingRenewalResponse = Envelope<HostingRenewal>;
 export type PreviewHostingSiteResponse = Envelope<CheckoutPreview>;
 export type CreateHostingSiteResponse = Envelope<{
   tenantId: string;
@@ -356,7 +397,7 @@ export class HostingService {
     return this.transport.request<DeleteHostingSiteResponse>("DELETE", `${this.basePath(params.projectId)}/${siteId}`);
   }
 
-  /** Lists hosting plans and their monthly prices. */
+  /** Lists hosting plans and their monthly and yearly prices. */
   async prices(params: ProjectScopedParams = {}): Promise<ListHostingPricesResponse> {
     return this.transport.request<ListHostingPricesResponse>("GET", `${this.basePath(params.projectId)}/prices`);
   }
@@ -365,16 +406,20 @@ export class HostingService {
   async preview(params: PreviewHostingSiteParams): Promise<PreviewHostingSiteResponse> {
     if (!params?.tier) throw new Error("tier is required");
     return this.transport.request<PreviewHostingSiteResponse>("GET", `${this.basePath(params.projectId)}/preview`, {
-      query: { tier: params.tier, extraStorageGb: params.extraStorageGb ?? 0 },
+      query: {
+        tier: params.tier,
+        extraStorageGb: params.extraStorageGb ?? 0,
+        ...(params.billingInterval === undefined ? {} : { billingInterval: params.billingInterval }),
+      },
     });
   }
 
   /**
    * Orders a hosting site, and its database when one is named.
    *
-   * Charges the project's saved card immediately, with a prorated invoice. It
-   * is refused with 402 before anything is created when the project cannot be
-   * billed.
+   * Charges the project's saved card immediately, with a prorated invoice, or
+   * with the whole year when `billingInterval` is `YEAR`. It is refused with
+   * 402 before anything is created when the project cannot be billed.
    */
   async create(params: CreateHostingSiteParams): Promise<CreateHostingSiteResponse> {
     if (!params?.siteName) throw new Error("siteName is required");
@@ -382,10 +427,25 @@ export class HostingService {
       body: {
         siteName: params.siteName,
         tier: params.tier,
+        billingInterval: params.billingInterval,
         phpVersion: params.phpVersion,
         database: params.database === undefined ? undefined : { name: params.database },
         extraStorageGb: params.extraStorageGb,
       },
+    });
+  }
+
+  /**
+   * Turns a yearly site's renewal off or back on. Off, the next year is not
+   * charged and the site, with its files and databases, is deleted when the
+   * paid year ends; the year already paid is not refunded. Answers 400 for a
+   * site paid monthly.
+   */
+  async setRenewal(siteId: string, params: SetHostingRenewalParams): Promise<SetHostingRenewalResponse> {
+    if (!siteId) throw new Error("siteId is required");
+    if (typeof params?.renew !== "boolean") throw new Error("renew must be true or false");
+    return this.transport.request<SetHostingRenewalResponse>("PATCH", `${this.basePath(params.projectId)}/${siteId}/renewal`, {
+      body: { renew: params.renew },
     });
   }
 

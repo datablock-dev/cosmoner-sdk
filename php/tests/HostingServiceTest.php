@@ -318,6 +318,46 @@ class HostingServiceTest extends TestCase
         );
     }
 
+    public function testPreviewsAndCreatesASitePaidByTheYear(): void
+    {
+        $this->http->queueJson(200, ['success' => true, 'data' => $this->previewFixture()]);
+        $this->http->queueJson(201, ['success' => true, 'data' => ['tenantId' => 'site-1', 'status' => 'ACTIVE']]);
+
+        $this->client->hosting->preview(['tier' => 'STARTER', 'billingInterval' => 'YEAR']);
+        $this->client->hosting->create(['siteName' => 'blog', 'billingInterval' => 'YEAR']);
+
+        $this->assertSame(
+            self::BASE . '/preview?tier=STARTER&extraStorageGb=0&billingInterval=YEAR',
+            $this->http->requests[0]['url'],
+        );
+        $this->assertSame('{"siteName":"blog","billingInterval":"YEAR"}', $this->http->requests[1]['body']);
+    }
+
+    public function testTurnsAYearlySitesRenewalOff(): void
+    {
+        $renewal = ['paidUntil' => '2027-12-08T00:00:00.000Z', 'renewalCancelledAt' => '2026-12-08T10:00:00.000Z'];
+        $this->http->queueJson(200, ['success' => true, 'data' => $renewal]);
+
+        $result = $this->client->hosting->setRenewal('site-1', false);
+
+        $this->assertSame(['success' => true, 'data' => $renewal], $result);
+        $this->assertSame('PATCH', $this->http->requests[0]['method']);
+        $this->assertSame(self::BASE . '/site-1/renewal', $this->http->requests[0]['url']);
+        $this->assertSame('{"renew":false}', $this->http->requests[0]['body']);
+    }
+
+    public function testRejectsARenewalWithoutASiteWithoutSendingARequest(): void
+    {
+        try {
+            $this->client->hosting->setRenewal('', true);
+            $this->fail('Expected an InvalidArgumentException');
+        } catch (InvalidArgumentException $err) {
+            $this->assertSame('siteId is required', $err->getMessage());
+        }
+
+        $this->assertSame(0, $this->http->callCount());
+    }
+
     public function testRejectsACreateWithoutASiteNameWithoutSendingARequest(): void
     {
         try {

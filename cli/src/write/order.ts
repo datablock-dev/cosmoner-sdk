@@ -38,6 +38,17 @@ export function priceText(quote: CheckoutPreview): string {
   return `${monthly} ${today}`;
 }
 
+/**
+ * The price of a resource paid by the year. The year is charged in full now
+ * and never refunded, so the text says both; add-ons on it stay monthly.
+ */
+export function yearlyPriceText(quote: CheckoutPreview): string {
+  const yearly = `It costs ${money(quote.yearly ?? 0, quote.currency)} a year before tax, charged now for the whole year to the project's saved card. The year is not refunded, even if the resource is deleted.`;
+  const renews = quote.renewsAt ? ` It renews on ${day(quote.renewsAt)} unless renewal is turned off.` : "";
+  const monthly = quote.monthly > 0 ? ` Its add-ons cost ${money(quote.monthly, quote.currency)} a month before tax.` : "";
+  return `${yearly}${renews}${monthly} About ${money(quote.dueToday, quote.currency)} is charged now.`;
+}
+
 /** The price of a resize, in two sentences. */
 export function changeText(quote: PlanChangePreview): string {
   const from = money(quote.currentMonthly, quote.currency);
