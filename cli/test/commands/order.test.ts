@@ -240,6 +240,36 @@ describe("paid creates", () => {
     expect(bodyOf(`POST ${P}/hosting/shared`)).toEqual({ siteName: "blog", tier: "GROWTH", database: { name: "wp" }, extraStorageGb: 10 });
     expect(result.stderr).toContain("its database was not: quota reached");
   });
+
+  it("hosting create --yearly quotes the year, says it is not refunded, and orders it", async () => {
+    routes({
+      [`GET ${P}/hosting/shared/preview?tier=STARTER&extraStorageGb=0&billingInterval=YEAR`]: { ...QUOTE, monthly: 0, dueToday: 3000, yearly: 3000, renewsAt: "2027-12-08T00:00:00.000Z" },
+      [`POST ${P}/hosting/shared`]: { tenantId: "site-1", status: "PROVISIONING" },
+    });
+
+    const result = await cli(["hosting", "create", "blog", "--yearly"]);
+
+    expect(result.code).toBe(0);
+    expect(result.stderr).toContain("$30.00 a year before tax");
+    expect(result.stderr).toContain("not refunded");
+    expect(result.stderr).toContain("renews on 8 Dec 2027");
+    expect(bodyOf(`POST ${P}/hosting/shared`)).toEqual({ siteName: "blog", tier: "STARTER", billingInterval: "YEAR" });
+  });
+
+  it("hosting plans shows the yearly price beside the monthly one", async () => {
+    routes({
+      [`GET ${P}/hosting/shared/prices`]: [
+        { tier: "STARTER", monthly: 300, yearly: 3000, currency: "usd" },
+        { tier: "GROWTH", monthly: 800, yearly: null, currency: "usd" },
+      ],
+    });
+
+    const result = await cli(["hosting", "plans"]);
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toMatch(/starter\s+\$3\.00\/mo\s+\$30\.00\/yr/);
+    expect(result.stdout).toMatch(/growth\s+\$8\.00\/mo\s+-/);
+  });
 });
 
 describe("cosmoner apps create and resize", () => {

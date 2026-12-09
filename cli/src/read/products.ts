@@ -327,7 +327,7 @@ export const PRODUCTS: Record<string, ReadableResource<Row>> = {
     ],
     notes: "cosmoner upload <site> <dir> uploads to a site. cosmoner hosting domains <site> lists and attaches its domains.",
     remove: (client, row) => client.hosting.delete(row.id),
-    removeWarning: "Its files, databases and domains go with it, and its billing stops.",
+    removeWarning: "Its files, databases and domains go with it, and its billing stops. A year already paid for is not refunded.",
     actions: { ...HOSTING_ORDER_ACTIONS, ...HOSTING_SITE_ACTIONS, ...HOSTING_DOMAIN_ACTIONS },
   },
 

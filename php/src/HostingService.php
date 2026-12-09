@@ -151,15 +151,16 @@ class HostingService
     }
 
     /**
-     * Lists the monthly price of each hosting tier, in minor units (cents for USD).
+     * Lists the monthly and yearly price of each hosting tier, in minor units
+     * (cents for USD). `yearly` is null for a tier not offered by the year.
      *
-     * @return array{success: true, data: list<array{tier: string, monthly: int, currency: string, ...}>}
+     * @return array{success: true, data: list<array{tier: string, monthly: int, yearly: ?int, currency: string, ...}>}
      *
      * @throws CosmonerError On API errors.
      */
     public function prices(?string $projectId = null): array
     {
-        /** @var array{success: true, data: list<array{tier: string, monthly: int, currency: string, ...}>} */
+        /** @var array{success: true, data: list<array{tier: string, monthly: int, yearly: ?int, currency: string, ...}>} */
         return $this->transport->request('GET', $this->basePath($projectId) . '/prices');
     }
 
@@ -169,8 +170,10 @@ class HostingService
      * Prices the monthly charge exactly. `dueToday` is an estimate for a project
      * that already has a subscription, because the real charge is prorated onto it.
      *
-     * @param array{tier: string, extraStorageGb?: ?int} $params `tier` is one from
-     *     `prices()`; `extraStorageGb` defaults to 0.
+     * @param array{tier: string, extraStorageGb?: ?int, billingInterval?: ?string} $params
+     *     `tier` is one from `prices()`; `extraStorageGb` defaults to 0.
+     *     `billingInterval` `YEAR` prices a year paid upfront, adding `yearly` and
+     *     `renewsAt`.
      *
      * @return array{success: true, data: CheckoutPreview}
      *
@@ -179,21 +182,23 @@ class HostingService
      */
     public function preview(array $params, ?string $projectId = null): array
     {
-        Params::check($params, ['tier', 'extraStorageGb'], ['tier']);
+        Params::check($params, ['tier', 'extraStorageGb', 'billingInterval'], ['tier']);
+
+        $query = ['tier' => $params['tier'], 'extraStorageGb' => $params['extraStorageGb'] ?? 0];
+        if (isset($params['billingInterval'])) {
+            $query['billingInterval'] = $params['billingInterval'];
+        }
 
         /** @var array{success: true, data: CheckoutPreview} */
-        return $this->transport->request(
-            'GET',
-            $this->basePath($projectId) . '/preview',
-            null,
-            ['tier' => $params['tier'], 'extraStorageGb' => $params['extraStorageGb'] ?? 0],
-        );
+        return $this->transport->request('GET', $this->basePath($projectId) . '/preview', null, $query);
     }
 
     /**
      * Creates a hosting site, optionally with a MySQL database.
      *
-     * Charges the project's saved card immediately (a prorated invoice). When the
+     * Charges the project's saved card immediately: a prorated invoice, or the
+     * whole year when `billingInterval` is `YEAR`, which is not refunded. Extra
+     * storage and backups stay monthly. When the
      * project cannot be billed the API refuses with a 402 —
      * `ORG_PAYMENT_METHOD_REQUIRED`, `BILLER_PAYMENT_METHOD_REQUIRED` or
      * `PAYMENT_REQUIRED` — before anything is created.
@@ -204,6 +209,7 @@ class HostingService
      * @param array{
      *     siteName: string,
      *     tier?: ?string,
+     *     billingInterval?: ?string,
      *     phpVersion?: ?string,
      *     database?: ?string,
      *     extraStorageGb?: ?int,
@@ -225,12 +231,12 @@ class HostingService
     {
         Params::check(
             $params,
-            ['siteName', 'tier', 'phpVersion', 'database', 'extraStorageGb'],
+            ['siteName', 'tier', 'billingInterval', 'phpVersion', 'database', 'extraStorageGb'],
             ['siteName'],
         );
 
         $body = ['siteName' => $params['siteName']];
-        foreach (['tier', 'phpVersion'] as $key) {
+        foreach (['tier', 'billingInterval', 'phpVersion'] as $key) {
             if (isset($params[$key])) {
                 $body[$key] = $params[$key];
             }
@@ -268,6 +274,30 @@ class HostingService
 
         /** @var array{success: true, data: array{}} */
         return $this->transport->request('DELETE', $this->basePath($projectId) . "/{$siteId}");
+    }
+
+    /**
+     * Turns a yearly site's renewal off or back on.
+     *
+     * Off, the next year is not charged and the site, with its files and
+     * databases, is deleted when the paid year ends; the year already paid is not
+     * refunded. The API answers 400 for a site paid monthly.
+     *
+     * @return array{success: true, data: array{paidUntil: ?string, renewalCancelledAt: ?string, ...}}
+     *
+     * @throws CosmonerError On API errors.
+     * @throws InvalidArgumentException On invalid input.
+     */
+    public function setRenewal(string $siteId, bool $renew, ?string $projectId = null): array
+    {
+        self::requireSiteId($siteId);
+
+        /** @var array{success: true, data: array{paidUntil: ?string, renewalCancelledAt: ?string, ...}} */
+        return $this->transport->request(
+            'PATCH',
+            $this->basePath($projectId) . "/{$siteId}/renewal",
+            ['renew' => $renew],
+        );
     }
 
     /**

@@ -227,6 +227,35 @@ describe("HostingService paid creates", () => {
     expect(result).toEqual({ success: true, data: { tenantId: "site-1", status: "ACTIVE" } });
   });
 
+  it("preview and create ask for a year when billingInterval is YEAR", async () => {
+    fetchSpy.mockResolvedValueOnce(writeReply({ subtotal: 3000, tax: null, creditApplied: 0, dueToday: 3000, monthly: 0, currency: "USD", nextBillingDate: "2027-12-08T00:00:00.000Z", yearly: 3000, renewsAt: "2027-12-08T00:00:00.000Z" }, 200));
+    fetchSpy.mockResolvedValueOnce(writeReply({ tenantId: "site-1", status: "PROVISIONING" }, 201));
+
+    const quote = await client.hosting.preview({ tier: "STARTER", billingInterval: "YEAR" });
+    await client.hosting.create({ siteName: "blog", tier: "STARTER", billingInterval: "YEAR" });
+
+    const [previewUrl] = fetchSpy.mock.calls[0] as [string];
+    expect(previewUrl).toBe(`${P}/hosting/shared/preview?tier=STARTER&extraStorageGb=0&billingInterval=YEAR`);
+    expect(quote.data.yearly).toBe(3000);
+    const [, createInit] = fetchSpy.mock.calls[1] as [string, RequestInit];
+    expect(JSON.parse(String(createInit.body))).toEqual({ siteName: "blog", tier: "STARTER", billingInterval: "YEAR" });
+  });
+
+  it("setRenewal sends whether a yearly site renews", async () => {
+    fetchSpy.mockResolvedValueOnce(writeReply({ paidUntil: "2027-12-08T00:00:00.000Z", renewalCancelledAt: "2026-12-08T10:00:00.000Z" }, 200));
+
+    const result = await client.hosting.setRenewal("site-1", { renew: false });
+
+    expect(writeSent(fetchSpy)).toEqual({ method: "PATCH", url: `${P}/hosting/shared/site-1/renewal`, body: { renew: false } });
+    expect(result.data.renewalCancelledAt).toBe("2026-12-08T10:00:00.000Z");
+  });
+
+  it("setRenewal needs a site and a yes or no before any request", async () => {
+    await expect(client.hosting.setRenewal("", { renew: true })).rejects.toThrow("is required");
+    await expect(client.hosting.setRenewal("site-1", {} as never)).rejects.toThrow("true or false");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it("requires a site name and tier before any request", async () => {
     await expect(client.hosting.create({ siteName: "" })).rejects.toThrow("is required");
     await expect(client.hosting.preview({ tier: "" as never })).rejects.toThrow("is required");

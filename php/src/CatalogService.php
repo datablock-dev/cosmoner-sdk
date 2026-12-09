@@ -25,6 +25,8 @@ namespace Cosmoner\Sdk;
  *     monthly: int,
  *     currency: string,
  *     nextBillingDate: string,
+ *     yearly?: int,
+ *     renewsAt?: string,
  *     ...
  * }
  * @phpstan-type PlanChangePreview array{

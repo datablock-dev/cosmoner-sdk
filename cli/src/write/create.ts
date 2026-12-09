@@ -19,7 +19,7 @@ import { renderTable } from "../commands/config-entries";
 import { redact } from "../read/redact";
 import { findRow, type ProductAction, type ReadableResource } from "../read/resource";
 import { confirm, refusal } from "./confirm";
-import { approveOrder, changeText, money, pickRegion, pickSlug, priceText } from "./order";
+import { approveOrder, changeText, money, pickRegion, pickSlug, priceText, yearlyPriceText } from "./order";
 import { operands, readFormat, runWrite, WRITE_VALUE_FLAGS, type WriteFormat } from "./run";
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- API objects are shown, not typed, here.
@@ -380,10 +380,12 @@ const HOSTING_TIERS = ["STARTER", "GROWTH", "SCALE"] as const;
 
 export const HOSTING_ORDER_ACTIONS: Record<string, ProductAction<Row>> = {
   create: {
-    usage: "create <site> [--tier <tier>] [--php <version>] [--database <name>] [--extra-storage <gb>] [--yes]",
+    usage: "create <site> [--tier <tier>] [--yearly] [--php <version>] [--database <name>] [--extra-storage <gb>] [--yes]",
     help: `Orders a PHP hosting site. <site> is 3–40 lowercase letters, digits and
 underscores, starting with a letter. --tier is starter, growth or scale
-(starter by default; cosmoner hosting plans lists the prices). --php picks
+(starter by default; cosmoner hosting plans lists the prices). --yearly pays
+for a year of the tier upfront, for less than twelve months; the year is not
+refunded, and extra storage stays monthly. --php picks
 one of the offered PHP versions; without it the site gets the API's default.
 --database creates a MySQL database alongside it.
 --extra-storage adds storage in 10 GB blocks, up to 50.
@@ -392,9 +394,10 @@ ${ORDER_NOTE}
 
 Needs hosting:write.`,
     valueFlags: [...WRITE_VALUE_FLAGS, "tier", "php", "database", "extra-storage"],
-    switches: ORDER_SWITCHES,
+    switches: [...ORDER_SWITCHES, "yearly"],
     run: (args, env) => {
       const [siteName] = operands(args, ["site name"], "hosting create <site>");
+      const billingInterval = args.flags.get("yearly") === true ? "YEAR" : undefined;
       const tier = (readEnum(args, "tier", HOSTING_TIERS) ?? "STARTER") as (typeof HOSTING_TIERS)[number];
       const extra = readValue(args, "extra-storage");
       if (extra !== undefined && !/^(0|10|20|30|40|50)$/.test(extra)) throw new UsageError("--extra-storage must be 0, 10, 20, 30, 40 or 50");
@@ -402,14 +405,17 @@ Needs hosting:write.`,
       const format = readFormat(args);
 
       return runWrite(args, env, "hosting:write", async (client) => {
-        const { data: quote } = await client.hosting.preview({ tier, extraStorageGb });
+        const { data: quote } = await client.hosting.preview({ tier, extraStorageGb, billingInterval });
         const storage = extraStorageGb ? ` with ${extraStorageGb} GB extra storage` : "";
-        const refused = await approveOrder(args, `hosting site "${siteName}": ${tier.toLowerCase()} tier${storage}`, priceText(quote), `Order site "${siteName}"?`);
+        const paid = billingInterval ? ", paid by the year" : "";
+        const price = billingInterval ? yearlyPriceText(quote) : priceText(quote);
+        const refused = await approveOrder(args, `hosting site "${siteName}": ${tier.toLowerCase()} tier${paid}${storage}`, price, `Order site "${siteName}"?`);
         if (refused !== null) return refused;
 
         const { data } = await client.hosting.create({
           siteName,
           tier,
+          billingInterval,
           phpVersion: readValue(args, "php"),
           database: readValue(args, "database"),
           extraStorageGb,
@@ -421,9 +427,12 @@ Needs hosting:write.`,
     },
   },
 
-  plans: catalogAction("plans", "Lists hosting plans and their monthly prices.", async (client, format) => {
+  plans: catalogAction("plans", "Lists hosting plans and their monthly and yearly prices.", async (client, format) => {
     const { data } = await client.hosting.prices();
-    printCatalog(format, data as Row[], ["TIER", "PRICE"], (row) => [String(row.tier).toLowerCase(), `${money(row.monthly, String(row.currency).toUpperCase())}/mo`]);
+    printCatalog(format, data as Row[], ["TIER", "PRICE", "YEARLY"], (row) => {
+      const currency = String(row.currency).toUpperCase();
+      return [String(row.tier).toLowerCase(), `${money(row.monthly, currency)}/mo`, typeof row.yearly === "number" ? `${money(row.yearly, currency)}/yr` : null];
+    });
   }),
 };
 
